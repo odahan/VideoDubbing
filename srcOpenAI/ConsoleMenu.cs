@@ -1,4 +1,5 @@
 using LocalDub.Cli;
+using LocalDub.Models;
 using LocalDub.Configuration;
 using LocalDub.OpenAI;
 using LocalDub.Services;
@@ -13,7 +14,7 @@ internal static class ConsoleMenu
         OpenAiAccountSession account, VoiceProfileService voices, string glossaryDirectory, OpenAiSettings settings,
         Func<CliArguments, IReadOnlyList<OpenAiAccountModel>?, Task<int>> execute, CancellationToken cancellationToken)
     {
-        Console.WriteLine($"{Program.EditionName} | French to US English dubbing");
+        Console.WriteLine($"{Program.EditionName} | French ↔ English dubbing");
         string? translationModel = null;
         var timingModel = settings.TimingModel;
         if (account.StatusKey != "OpenAiConnected")
@@ -145,6 +146,11 @@ internal static class ConsoleMenu
         arguments.Options["input"] = input.Trim('"');
         arguments.Options["model"] = model;
         arguments.Options["timing-model"] = timingModel ?? model;
+        SetChoice("direction", "Dubbing direction", [
+            (DubDirection.FrenchToEnglish.Id, "French → US English"),
+            (DubDirection.EnglishToFrench.Id, "English → French")
+        ]);
+        var direction = DubDirection.Parse(arguments.Get("direction"));
         SetChoice("production", "Output", [
             ("video", "Complete video, WAV and subtitles"),
             ("wav", "Dubbed WAV and subtitles")
@@ -152,19 +158,23 @@ internal static class ConsoleMenu
         SetChoice("audio-mode", "Audio mode", [
             ("separate", "Separate the original voice and keep the accompaniment"),
             ("duck", "Lower the original soundtrack under the dub"),
-            ("external-mix", "English voice only for mixing in an editor")
+            ("external-mix", "Dubbed voice only for mixing in an editor")
         ]);
         ReadOption("base-speed", "Base narration speed [1.00; enter 1.10 for +10%]");
-        var profiles = await voices.GetProfilesAsync(cancellationToken);
+        var profiles = await voices.GetDubProfilesAsync(direction, cancellationToken);
         if (profiles.Count == 0)
         {
             throw new InvalidOperationException("No voice profiles are available.");
         }
         var voiceChoices = profiles.Select(profile => ((string?)profile.Id, $"{profile.DisplayName} ({profile.Id})")).ToArray();
-        var defaultVoice = Array.FindIndex(voiceChoices, choice => choice.Item1 == "michael-us");
-        SetChoice("voice", "Voice profile", voiceChoices, Math.Max(0, defaultVoice));
+        SetChoice("voice", "Voice profile", voiceChoices);
 
-        var referenceChoices = new List<(string? Value, string Label)> { (null, "Use the profile's reference") };
+        var selectedVoice = profiles.First(profile => profile.Id == arguments.Get("voice"));
+        var referenceChoices = new List<(string? Value, string Label)>();
+        if (!string.IsNullOrWhiteSpace(selectedVoice.ReferenceAudio) || selectedVoice.Engine != "chatterbox-multilingual-v3")
+        {
+            referenceChoices.Add((null, "Use the profile's reference"));
+        }
         referenceChoices.AddRange(voices.GetReferenceAudioFiles().Select(file => ((string?)file, Path.GetFileName(file))));
         referenceChoices.Add(("", "Enter another WAV path"));
         SetChoice("reference", "Voice reference", referenceChoices, customPathPrompt: "Voice reference WAV path");
@@ -187,6 +197,7 @@ internal static class ConsoleMenu
         {
             arguments.Options["overwrite"] = null;
         }
+        Console.WriteLine($"Direction: {direction.SourceName} → {direction.TargetName}");
         return Prompt("Start dubbing and send the text to OpenAI? [y/N]") is "y" or "Y" ? arguments : null;
 
         void SetChoice(

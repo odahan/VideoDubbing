@@ -12,7 +12,7 @@ using OllamaSharp.Models;
 namespace LocalDub.Services;
 
 /// <summary>
-/// Translates French dub segments into natural US English narration using a local Ollama model,
+/// Translates dub segments into natural narration using a local Ollama model,
 /// and can rewrite an over-long translation to fit within a target speaking duration.
 /// </summary>
 public sealed class OllamaTranslator(
@@ -34,15 +34,17 @@ public sealed class OllamaTranslator(
         IReadOnlyList<DubSegment> segments,
         Glossary? glossary,
         string? modelOverride,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DubDirection? direction = null)
     {
+        direction ??= DubDirection.FrenchToEnglish;
         var model = modelOverride ?? settings.Ollama.Model;
         using var httpClient = CreateHttpClient();
         using var ollama = new OllamaApiClient(httpClient, model);
         IChatClient chatClient = ollama;
         AIAgent agent = chatClient.AsAIAgent(
             name: "LocalDubTranslator",
-            instructions: TranslationInstructions);
+            instructions: $"You are a professional audiovisual translator specializing in localization from {direction.SourceName} to {direction.TargetName}.\n{TranslationInstructions}");
         var runOptions = CreateRunOptions(
             settings.Ollama.ContextSize,
             maxOutputTokens: Math.Max(512, settings.Ollama.BatchSize * 80));
@@ -50,7 +52,7 @@ public sealed class OllamaTranslator(
         logger.LogInformation("Traduction de {Count} segments avec Ollama/{Model}", segments.Count, model);
         foreach (var batch in segments.Chunk(settings.Ollama.BatchSize))
         {
-            var prompt = BuildPrompt(batch, glossary);
+            var prompt = BuildPrompt(batch, glossary, direction);
             try
             {
                 var response = await agent.RunAsync<TranslationEnvelope>(
@@ -79,8 +81,10 @@ public sealed class OllamaTranslator(
         double targetDuration,
         string? modelOverride,
         CancellationToken cancellationToken,
-        Glossary? glossary = null)
+        Glossary? glossary = null,
+        DubDirection? direction = null)
     {
+        direction ??= DubDirection.FrenchToEnglish;
         var currentWordCount = CountWords(text);
         if (currentWordCount < 2)
         {
@@ -95,13 +99,13 @@ public sealed class OllamaTranslator(
         IChatClient chatClient = ollama;
         AIAgent agent = chatClient.AsAIAgent(
             name: "LocalDubTimingEditor",
-            instructions: "You shorten US English narration for dubbing. Keep the original meaning, names, and numbers. " +
+            instructions: $"You shorten {direction.TargetName} narration for dubbing. Keep the original meaning, names, and numbers. " +
                 "Preserve sentence fragments that connect to the next segment. Do not add examples, details, or explanations. " +
                 "Return only the rewritten text within the word limit.");
         var runOptions = CreateRunOptions(settings.Ollama.TimingContextSize, maxOutputTokens: 512);
         var ratio = Math.Clamp(targetDuration / currentDuration, 0.35, 0.98);
         var maximumWords = Math.Max(1, (int)Math.Floor(currentWordCount * ratio * 0.9));
-        var prompt = $"Rewrite this narration using no more than {maximumWords} words. Preserve the essential meaning and a natural US narration style. Remove secondary wording if necessary. Do not return the original sentence unchanged:\n{text}";
+        var prompt = $"Rewrite this narration using no more than {maximumWords} words. Preserve the essential meaning and natural spoken {direction.TargetName}. Remove secondary wording if necessary. Do not return the original sentence unchanged:\n{text}";
         if (glossary is not null)
         {
             var terms = glossary.Preserve.Concat(glossary.Terms.Values)
@@ -170,10 +174,10 @@ public sealed class OllamaTranslator(
         return new ChatClientAgentRunOptions(chatOptions);
     }
 
-    private string BuildPrompt(IReadOnlyList<DubSegment> segments, Glossary? glossary)
+    private string BuildPrompt(IReadOnlyList<DubSegment> segments, Glossary? glossary, DubDirection direction)
     {
         var builder = new StringBuilder();
-        builder.AppendLine("Translate every French segment below into natural US English narration.");
+        builder.AppendLine($"Translate every {direction.SourceName} segment below into natural {direction.TargetName} narration.");
         builder.AppendLine("Preserve IDs and meaning. Adapt idioms naturally. Do not add explanations.");
         builder.AppendLine("Never exceed maxWords for a segment. Prefer concise spoken phrasing over literal wording.");
         builder.AppendLine("Keep product names, model names, acronyms and technical terminology accurate.");
@@ -234,7 +238,6 @@ public sealed class OllamaTranslator(
     }
 
     private const string TranslationInstructions = """
-        You are a professional audiovisual translator specializing in French-to-US-English localization.
         Produce concise, conversational narration suitable for dubbing technology and synthesizer-review videos.
         Your response must strictly match the requested JSON schema.
         """;

@@ -1,12 +1,14 @@
-# LocalDub OpenAI 10.0.0
+# LocalDub OpenAI 10.1.0
 
 **Français** | [English](README.md)
 
 [Manuel en français](MANUAL.FR.md) · [English user manual](MANUAL.EN.md) · [README du dépôt](../README.FR.MD)
 
-LocalDub OpenAI double des vidéos françaises en anglais américain. Un compte ChatGPT connecté
+LocalDub OpenAI double les vidéos du français vers l’anglais US et de l’anglais vers le français. Un compte ChatGPT connecté
 sert à traduire et à raccourcir les phrases. Whisper, Chatterbox, Demucs et FFmpeg utilisent
 l’installation audio locale partagée avec LocalDub.NET.
+
+Pour doubler vers le français, choisissez **English → French** dans le menu ou passez `--direction en-fr`. La voix française utilise Chatterbox Multilingual V3 et un profil vocal français ou un WAV de référence.
 
 ## Démarrage rapide
 

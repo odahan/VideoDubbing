@@ -1,3 +1,5 @@
+using LocalDub.Models;
+
 namespace LocalDub.Utils;
 
 /// <summary>
@@ -10,13 +12,17 @@ public static class OutputPathPolicy
     /// Returns the conventional "-EN" suffixed path for the English-dubbed video derived from
     /// <paramref name="inputPath"/>, preserving its directory and extension.
     /// </summary>
-    public static string GetEnglishVideoPath(string inputPath)
+    public static string GetEnglishVideoPath(string inputPath) =>
+        GetDubbedVideoPath(inputPath, DubDirection.FrenchToEnglish);
+
+    /// <summary>Derives the dubbed video path from its target language and optional edition suffix.</summary>
+    public static string GetDubbedVideoPath(string inputPath, DubDirection direction, string editionSuffix = "")
     {
         var fullInputPath = Path.GetFullPath(inputPath);
         var directory = Path.GetDirectoryName(fullInputPath) ?? Environment.CurrentDirectory;
         var extension = Path.GetExtension(fullInputPath);
         var name = Path.GetFileNameWithoutExtension(fullInputPath);
-        return Path.Combine(directory, $"{name}-EN{extension}");
+        return Path.Combine(directory, $"{name}-{direction.OutputSuffix}{editionSuffix}{extension}");
     }
 
     /// <summary>

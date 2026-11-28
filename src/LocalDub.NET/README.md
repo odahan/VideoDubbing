@@ -60,6 +60,18 @@ Les chemins de vidéo et de WAV peuvent être :
 
 Si un chemin contient des espaces, entourez-le de guillemets lorsque vous le fournissez sur la ligne de commande.
 
+## Choisir le sens du doublage
+
+Sélectionnez **Anglais → français** dans le menu ou ajoutez `--direction en-fr`. Le sens par défaut est français → anglais US (`fr-en`).
+
+La voix française utilise Chatterbox Multilingual V3. L’installation standard prépare le moteur Turbo pour l’anglais. VideoDub attend l’environnement Python multilingue dans `.localdub/python/multilingual` et son modèle dans `.localdub/models/chatterbox-multilingual`. Sélectionnez un profil français installé ou choisissez **French voice with a reference WAV** et indiquez un extrait vocal français local.
+
+```powershell
+dotnet run --project src/LocalDub.NET -- dub --input "source.mp4" --direction en-fr --production wav --audio-mode external-mix --voice french-reference --reference "voix-fr.wav" --yes
+```
+
+Les exports français portent le suffixe `-FR` à la place de `-EN` dans les exemples. Les glossaires personnalisés peuvent définir des entrées `englishToFrenchTerms` pour le sens anglais → français. La liste `preserve` s’applique dans les deux sens.
+
 ## Choisir le type de production
 
 ### Production complète — vidéo traduite
@@ -76,19 +88,19 @@ Choisissez cette option si vous effectuez ensuite le mixage ou le montage dans D
 
 ## Choisir le traitement de la bande-son
 
-### Séparer la voix française et conserver la musique
+### Séparer la voix originale et conserver la musique
 
 Option recommandée pour une vidéo parlée avec fond musical. Le programme tente de retirer la voix française tout en préservant l'accompagnement, puis ajoute la voix anglaise.
 
 Sur des contenus musicaux, un chant, un vocodeur ou un son proche d'une voix peut être mal séparé. Contrôlez le résultat avant publication.
 
-### Atténuer le son original pendant la voix anglaise
+### Atténuer le son original pendant la voix doublée
 
 La bande-son originale reste présente, mais son niveau diminue lorsque la voix anglaise parle. C'est souvent plus sûr pour les démonstrations musicales, au prix d'une possible présence résiduelle de la voix française.
 
-### Voix anglaise seule pour un mixage externe
+### Voix doublée seule pour un mixage externe
 
-La vidéo produite contient uniquement la voix anglaise. Le WAV `-EN.wav` peut être utilisé dans votre logiciel de montage pour réaliser le mixage final.
+La vidéo produite contient uniquement la voix doublée. Le WAV `-EN.wav` peut être utilisé dans votre logiciel de montage pour réaliser le mixage final.
 
 ## Choisir une voix
 

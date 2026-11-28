@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace LocalDub.Services;
 
 /// <summary>
-/// Orchestrates the full French-to-English dubbing pipeline: audio extraction, optional vocal
+/// Orchestrates the dubbing pipeline: audio extraction, optional vocal
 /// separation, transcription, translation, speech synthesis, timeline assembly, subtitle
 /// generation and final video/audio mixing. Intermediate artifacts are cached in a per-input
 /// work directory so that interrupted runs can resume without repeating expensive steps.
@@ -48,7 +48,7 @@ public sealed class DubPipeline(
             throw new FileNotFoundException("Vidéo source introuvable.", input);
         }
 
-        var outputVideo = OutputPathPolicy.GetEnglishVideoPath(input);
+        var outputVideo = OutputPathPolicy.GetDubbedVideoPath(input, options.Direction);
         var outputBase = Path.Combine(Path.GetDirectoryName(outputVideo)!, Path.GetFileNameWithoutExtension(outputVideo));
         var outputWav = $"{outputBase}.wav";
         var outputSrt = $"{outputBase}.srt";
@@ -61,8 +61,8 @@ public sealed class DubPipeline(
             OutputPathPolicy.EnsureWritableOutput(input, output, options.Overwrite);
         }
 
-        var baseVoice = await voices.GetRequiredAsync(options.VoiceProfileId, cancellationToken);
-        var voice = voices.ApplyOverrides(baseVoice, options.VoiceReferencePath, options.VoiceVariant);
+        var voice = await voices.ResolveDubVoiceAsync(
+            options.Direction, options.VoiceProfileId, options.VoiceReferencePath, options.VoiceVariant, cancellationToken);
         var workDirectory = GetWorkDirectory(input, options, voice);
         Directory.CreateDirectory(workDirectory);
         var media = await mediaProbe.ProbeAsync(input, cancellationToken);
@@ -99,7 +99,7 @@ public sealed class DubPipeline(
         }
         else
         {
-            var transcription = await transcriber.TranscribeAsync(asrWav, Path.Combine(workDirectory, "transcription-fr"), cancellationToken);
+            var transcription = await transcriber.TranscribeAsync(asrWav, Path.Combine(workDirectory, $"transcription-{options.Direction.SourceCode}"), options.Direction, cancellationToken);
             segments = transcription.Segments;
         }
 
@@ -117,10 +117,10 @@ public sealed class DubPipeline(
         SegmentTiming.Validate(segments, media.DurationSeconds);
 
         var glossary = await glossaries.LoadAsync(
-            options.GlossaryName, options.PreservedTerms, cancellationToken);
+            options.GlossaryName, options.PreservedTerms, cancellationToken, options.Direction);
         if (segments.Any(segment => string.IsNullOrWhiteSpace(segment.Translation)))
         {
-            await translator.TranslateAsync(segments, glossary, options.OllamaModel, cancellationToken);
+            await translator.TranslateAsync(segments, glossary, options.OllamaModel, cancellationToken, options.Direction);
             await SaveSegmentsAsync(segmentsPath, segments, cancellationToken);
         }
 
@@ -129,7 +129,7 @@ public sealed class DubPipeline(
             await StopOllamaModelAsync(options.OllamaModel ?? settings.Ollama.Model, cancellationToken);
         }
         await timelineBuilder.BuildAsync(
-            segments, voice, options.OllamaModel, media.DurationSeconds, workDirectory, outputWav, cancellationToken, glossary);
+            segments, voice, options.OllamaModel, media.DurationSeconds, workDirectory, outputWav, options.Direction, cancellationToken, glossary);
         await SaveSegmentsAsync(segmentsPath, segments, cancellationToken);
         await subtitleGenerator.GenerateAsync(segments, outputSrt, cancellationToken);
 
@@ -158,7 +158,7 @@ public sealed class DubPipeline(
             outputVideo = options.ProductionMode == ProductionMode.CompleteVideo ? outputVideo : null,
             outputWav,
             outputSrt,
-            language = new { source = "fr", target = "en-US" },
+            language = new { source = options.Direction.SourceCode, target = options.Direction.TargetLocale },
             audioMode = options.AudioMode.ToString(),
             productionMode = options.ProductionMode.ToString(),
             voice = new { profile = voice.Id, reference = voice.ReferenceAudio, variant = options.VoiceVariant },
@@ -183,6 +183,7 @@ public sealed class DubPipeline(
         var pipelineSettings = JsonSerializer.Serialize(new
         {
             version = 2,
+            direction = options.Direction.Id,
             settings.Whisper,
             settings.Separation,
             settings.Ollama,
@@ -190,7 +191,7 @@ public sealed class DubPipeline(
             settings.Audio,
             voice,
             referenceSignature = GetFileContentSignature(voices.ResolveReference(voice)),
-            options.VoiceProfileId,
+            voiceProfileId = voice.Id,
             options.VoiceReferencePath,
             options.VoiceVariant
         }, JsonOptions);

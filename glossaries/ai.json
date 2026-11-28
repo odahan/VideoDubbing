@@ -10,6 +10,13 @@
     ".NET",
     "Ollama"
   ],
+  "englishToFrenchTerms": {
+    "AI": "IA",
+    "large language model": "grand modèle de langage",
+    "language model": "modèle de langage",
+    "prompt": "prompt",
+    "inference": "inférence"
+  },
   "terms": {
     "IA": "AI",
     "grand modèle de langage": "large language model",

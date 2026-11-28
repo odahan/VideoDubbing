@@ -168,7 +168,7 @@ public static class Program
     private static void PrintHelp()
     {
         Console.WriteLine("""
-            LocalDub.NET - doublage local français vers anglais US
+            LocalDub.NET - doublage local français ↔ anglais US
 
             localdub
             localdub setup
@@ -180,7 +180,7 @@ public static class Program
             Modes audio :
               separate      retire la voix estimée, conserve l'accompagnement, puis ajoute le doublage
               duck          atténue automatiquement la piste originale pendant le doublage
-              external-mix  crée une nouvelle vidéo avec la voix anglaise seule et conserve le WAV pour Resolve
+              external-mix  crée une nouvelle vidéo avec la voix doublée seule et conserve le WAV pour Resolve
 
             Production :
               --production video  produit la vidéo traduite, le WAV, le SRT et le JSON (défaut)
@@ -189,7 +189,8 @@ public static class Program
             Options :
               --model NAME       modèle Ollama (défaut : appsettings.json)
               --preserve LISTE   termes inchangés, séparés par virgules
-              --voice ID         michael-us (défaut), adam-us ou narrator-us
+              --direction SENS  fr-en (défaut) ou en-fr
+              --voice ID         profil compatible avec la langue cible
               --reference PATH   référence vocale WAV propre de 6 à 10 secondes
               --voice-variant V  neutral, stable ou expressive
               --overwrite        autorise le remplacement d'une précédente sortie -EN, jamais de la source

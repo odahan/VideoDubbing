@@ -1,5 +1,14 @@
 {
   "name": "Musique et synthétiseurs",
+  "englishToFrenchTerms": {
+    "synthesizer": "synthétiseur",
+    "oscillator": "oscillateur",
+    "low-pass filter": "filtre passe-bas",
+    "envelope": "enveloppe",
+    "velocity": "vélocité",
+    "aftertouch": "aftertouch",
+    "sequencer": "séquenceur"
+  },
   "terms": {
     "synthétiseur": "synthesizer",
     "oscillateur": "oscillator",

@@ -173,6 +173,31 @@ public sealed class ComparisonTests
         Assert.Empty(segment.Translation);
     }
 
+    [Theory]
+    [InlineData("en", true)]
+    [InlineData("fr", false)]
+    [InlineData(null, false)]
+    public async Task EnglishToFrenchImportRequiresEnglishSourceMetadata(string? language, bool accepted)
+    {
+        const string segments = """[{"id":1,"startMs":0,"endMs":2000,"source":"Hello.","translation":"Bonjour."}]""";
+        var json = language is null ? segments : $$"""
+            {"language":{"source":"{{language}}"},"segments":{{segments}}}
+            """;
+        using var input = new MemoryStream(Encoding.UTF8.GetBytes(json));
+        var imported = DubPipeline.ReadBaselineAsync(input, CancellationToken.None, DubDirection.EnglishToFrench);
+
+        if (accepted)
+        {
+            var segment = Assert.Single(await imported);
+            Assert.Equal("Hello.", segment.SourceText);
+            Assert.Empty(segment.Translation);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => imported);
+        }
+    }
+
     [Fact]
     public void BatchWithDuplicateIdsDoesNotApplyAnyTranslation()
     {

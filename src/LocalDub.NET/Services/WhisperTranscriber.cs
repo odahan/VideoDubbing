@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace LocalDub.Services;
 
 /// <summary>
-/// Transcribes French speech audio to timestamped segments using the local whisper.cpp binary.
+/// Transcribes source speech audio to timestamped segments using the local whisper.cpp binary.
 /// </summary>
 public sealed class WhisperTranscriber(
     ToolPaths tools,
@@ -18,7 +18,7 @@ public sealed class WhisperTranscriber(
     /// Runs whisper.cpp against <paramref name="audioPath"/> and parses the resulting SRT file into
     /// dub segments. Throws if the Whisper binary is missing or produces no usable segments.
     /// </summary>
-    public async Task<TranscriptionResult> TranscribeAsync(string audioPath, string outputPrefix, CancellationToken cancellationToken)
+    public async Task<TranscriptionResult> TranscribeAsync(string audioPath, string outputPrefix, DubDirection direction, CancellationToken cancellationToken)
     {
         if (!File.Exists(tools.Whisper))
         {
@@ -27,12 +27,12 @@ public sealed class WhisperTranscriber(
                 tools.Whisper);
         }
 
-        logger.LogInformation("Transcription française avec Whisper {Model}", settings.Whisper.ModelName);
+        logger.LogInformation("Transcription {Language} avec Whisper {Model}", direction.SourceName, settings.Whisper.ModelName);
         await processRunner.RunAsync(tools.Whisper,
         [
             "-m", tools.WhisperModel,
             "-f", audioPath,
-            "-l", settings.Whisper.Language,
+            "-l", direction.SourceCode,
             "-t", settings.Whisper.Threads.ToString(),
             "-ml", settings.Whisper.MaxSegmentCharacters.ToString(),
             "-sow",

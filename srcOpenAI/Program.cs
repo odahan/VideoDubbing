@@ -89,6 +89,7 @@ public static class Program
             throw new ArgumentException($"Unknown command: {arguments.Command}");
         }
 
+        var direction = DubDirection.Parse(arguments.Command == "dub" ? arguments.Get("direction") : null);
         var account = services.GetRequiredService<OpenAiAccountSession>();
         using var sessionLock = OpenAiAccountSession.LockUserSession();
         if (arguments.Command == "sign-in")
@@ -153,7 +154,8 @@ public static class Program
             TranscriptPath = transcript,
             AudioMode = audioMode,
             ProductionMode = productionMode,
-            VoiceProfileId = arguments.Get("voice") ?? "michael-us",
+            Direction = direction,
+            VoiceProfileId = arguments.Get("voice"),
             VoiceReferencePath = arguments.Get("reference"),
             VoiceVariant = arguments.Get("voice-variant") ?? "neutral",
             GlossaryName = arguments.Get("glossary"),
@@ -229,7 +231,7 @@ public static class Program
 
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, "LocalDub.NET.slnx")) &&
+            if (File.Exists(Path.Combine(directory.FullName, "appsettings.json")) &&
                 Directory.Exists(Path.Combine(directory.FullName, "tts-service")))
             {
                 return directory.FullName;
@@ -275,7 +277,7 @@ public static class Program
     }
 
     private static void PrintHelp() => Console.WriteLine($"""
-        {EditionName} | French to US English dubbing
+        {EditionName} | French ↔ English dubbing
 
         localdub-openai --version
         localdub-openai menu
@@ -291,7 +293,8 @@ public static class Program
         --transcript JSON     Reuse the source segments from a LocalDub segments file or manifest
         --production MODE     video (default) or wav
         --audio-mode MODE     separate (default), duck, or external-mix
-        --voice ID            Voice profile (default: michael-us)
+        --direction DIRECTION fr-en (default) or en-fr
+        --voice ID            Voice profile compatible with the target language
         --reference WAV       Override the reference audio
         --voice-variant NAME  neutral, stable, or expressive
         --glossary NAME       Glossary name or path

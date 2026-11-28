@@ -31,6 +31,7 @@ public sealed class AudioTimelineBuilder(
         double baseSpeedRatio,
         string workDirectory,
         string outputWav,
+        DubDirection direction,
         CancellationToken cancellationToken,
         Glossary? glossary = null)
     {
@@ -57,7 +58,7 @@ public sealed class AudioTimelineBuilder(
                 ? previous.Translation
                 : null;
 
-            await SynthesizeToFitAsync(segment, voice, model, rawPath, available, pace, glossary, previousWording, cancellationToken);
+            await SynthesizeToFitAsync(segment, voice, model, rawPath, available, pace, glossary, previousWording, direction, cancellationToken);
             var firstDelay = index == 0 ? start : 0;
             var clipDuration = index == 0 ? nextStart : Math.Max(0.01, nextStart - start);
             await RenderSlotAsync(rawPath, slotPath, segment.AppliedSpeedRatio, firstDelay, clipDuration, cancellationToken);
@@ -86,12 +87,13 @@ public sealed class AudioTimelineBuilder(
         NarrationPace pace,
         Glossary? glossary,
         string? previousWording,
+        DubDirection direction,
         CancellationToken cancellationToken)
     {
         var bestText = segment.Translation;
         if (previousWording is not null && OpenAiTranslator.HasSameWording(bestText, previousWording))
         {
-            bestText = await translator.VaryAdjacentWordingAsync(segment.SourceText, bestText, previousWording, model, glossary, cancellationToken);
+            bestText = await translator.VaryAdjacentWordingAsync(segment.SourceText, bestText, previousWording, model, glossary, direction, cancellationToken);
         }
         var bestDuration = double.PositiveInfinity;
         var candidatePath = Path.ChangeExtension(rawPath, $".{Guid.NewGuid():N}.candidate.wav");
@@ -105,7 +107,7 @@ public sealed class AudioTimelineBuilder(
                 var targetSeconds = availableSeconds * pace.PreferredRatio;
                 var shortened = await translator.ShortenAsync(
                     segment.SourceText, bestText, bestDuration, attempt == 0 ? targetSeconds : targetSeconds * 0.85,
-                    model, cancellationToken, glossary, previousWording);
+                    model, direction, cancellationToken, glossary, previousWording);
                 if (shortened is not null)
                 {
                     await TryCandidateAsync(shortened);
@@ -139,7 +141,7 @@ public sealed class AudioTimelineBuilder(
 
         async Task TryCandidateAsync(string text, bool retryOverHardLimit = false)
         {
-            var spoken = SpokenEnglish.ForSynthesis(text);
+            var spoken = direction == DubDirection.FrenchToEnglish ? SpokenEnglish.ForSynthesis(text) : text;
             var retryThreshold = text.Trim().Any(char.IsWhiteSpace)
                 ? (retryOverHardLimit ? pace.AbsoluteMaximum : double.PositiveInfinity)
                 : pace.PreferredRatio;

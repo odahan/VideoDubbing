@@ -2,7 +2,7 @@
 
 **Français** | [English](https://github.com/odahan/VideoDubbing/blob/main/README.md)
 
-## LocalDub OpenAI 10.0.0
+## LocalDub OpenAI 10.1.0
 
 L’édition OpenAI utilise un compte ChatGPT connecté pour traduire et raccourcir des phrases entières. Elle s’appuie sur la même installation audio locale pour la transcription, la synthèse vocale et le mixage.
 
@@ -13,13 +13,15 @@ L’édition OpenAI utilise un compte ChatGPT connecté pour traduire et raccour
 
 ## LocalDub.NET avec Ollama
 
-LocalDub.NET est un pipeline local de doublage français vers anglais US pour les vidéos à un seul locuteur. L’orchestration est écrite en C#/.NET ; FFmpeg, whisper.cpp, Ollama et Chatterbox s’exécutent localement. Aucune donnée de la vidéo n’est envoyée à un service cloud.
+LocalDub.NET est un pipeline local de doublage français ↔ anglais pour les vidéos à un seul locuteur. L’orchestration est écrite en C#/.NET ; FFmpeg, whisper.cpp, Ollama et Chatterbox s’exécutent localement. Aucune donnée de la vidéo n’est envoyée à un service cloud.
 
 La vidéo d’origine n’est jamais modifiée. Pour `demo.mp4`, LocalDub crée `demo-EN.mp4` à côté de la source ainsi que :
 
 - `demo-EN.wav` : voix anglaise complète, calée depuis `00:00:00`, PCM 48 kHz/24 bits ;
 - `demo-EN.srt` : sous-titres anglais ;
 - `demo-EN.json` : segments, traductions, timings et paramètres du traitement.
+
+Les exemples ci-dessous utilisent le sens par défaut, français → anglais US.
 
 ## Guides utilisateur
 
@@ -30,11 +32,17 @@ Choisissez votre langue :
 
 L’outil séparé de gestion des profils vocaux possède aussi sa [documentation](https://github.com/odahan/VideoDubbing/blob/main/src/LocalDub.Voices/README.md).
 
+## Sens du doublage
+
+Les deux éditions proposent par défaut le français → anglais US. Choisissez **Anglais → français** dans le menu ou passez `--direction en-fr` en ligne de commande. Les exports français portent le suffixe `-FR` dans l’édition locale et `-FR-OpenAI` dans l’édition OpenAI.
+
+La synthèse française nécessite une installation fonctionnelle de Chatterbox Multilingual V3. Choisissez un profil français ou indiquez un WAV local avec `--voice french-reference --reference "voix-fr.wav"`. La commande `setup` standard installe Chatterbox Turbo pour l’anglais. Les guides des éditions détaillent les prérequis.
+
 ## Pipeline
 
 1. Extraction d’un master audio 48 kHz avec FFmpeg.
 2. Séparation facultative de la voix et de l’accompagnement avec Demucs.
-3. Conversion de la parole en mono 16 kHz puis transcription française avec whisper.cpp.
+3. Conversion de la parole en mono 16 kHz puis transcription de la langue source avec whisper.cpp.
 4. Traduction contextuelle par lots avec OllamaSharp et Microsoft Agent Framework.
 5. Synthèse anglaise segmentée avec Chatterbox-Turbo.
 6. Reformulation des phrases trop longues, puis accélération habituellement limitée à 1,15×.
@@ -99,7 +107,7 @@ Ouvrez [RunWithMenu.bat](https://github.com/odahan/VideoDubbing/blob/main/RunWit
 dotnet run --project src/LocalDub.NET
 ```
 
-Il demande la vidéo, le type de production, le traitement audio, la voix, le glossaire, les termes à préserver et le modèle Ollama, puis affiche la sortie prévue avant confirmation. Vous pouvez préremplir seulement le chemin :
+Il demande la vidéo, le sens de doublage, le type de production, le traitement audio, la voix, le glossaire, les termes à préserver et le modèle Ollama, puis affiche la sortie prévue avant confirmation. Vous pouvez préremplir seulement le chemin :
 
 ```powershell
 dotnet run --project src/LocalDub.NET -- dub --input "D:\Videos\demo.mp4"
@@ -158,7 +166,6 @@ dotnet test LocalDub.NET.slnx --configuration Release -m:1
 ## Limites de la V1
 
 - un seul locuteur ;
-- français vers anglais US ;
 - synchronisation contrainte par phrase, sans modification visuelle des lèvres ;
 - qualité de séparation dépendante du contenu ;
 - installation automatique ciblée Windows/NVIDIA.

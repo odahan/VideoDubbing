@@ -7,14 +7,14 @@ using Microsoft.Extensions.Logging;
 
 namespace LocalDub.Services;
 
-/// <summary>Checks suspicious repeated French cues against an independent local transcription.</summary>
+/// <summary>Checks suspicious repeated source cues against an independent local transcription.</summary>
 public sealed partial class TranscriptRepeatRepair(
     AudioExtractor audioExtractor, ToolPaths tools, ProcessRunner processes, AppSettings settings,
     ILogger<TranscriptRepeatRepair> logger)
 {
     /// <summary>Repairs confirmed loops while retaining the existing translations and original source files.</summary>
     public async Task<IReadOnlyList<DubSegment>> RepairAsync(
-        IReadOnlyList<DubSegment> segments, string audioSource, string workDirectory, CancellationToken cancellationToken)
+        IReadOnlyList<DubSegment> segments, string audioSource, string workDirectory, DubDirection direction, CancellationToken cancellationToken)
     {
         var regions = FindSuspiciousRegions(segments);
         if (regions.Count == 0)
@@ -32,7 +32,7 @@ public sealed partial class TranscriptRepeatRepair(
         foreach (var (start, end) in regions.Reverse())
         {
             var originals = segments.Skip(start).Take(end - start).ToArray();
-            var checkedSegments = await CheckRegionAsync(originals[0], originals[^1], wav, workDirectory, cancellationToken);
+            var checkedSegments = await CheckRegionAsync(originals[0], originals[^1], wav, workDirectory, direction, cancellationToken);
             var replacement = GetConfirmedCues(originals, checkedSegments);
             if (replacement.Count == 0)
             {
@@ -49,14 +49,14 @@ public sealed partial class TranscriptRepeatRepair(
     }
 
     private async Task<IReadOnlyList<DubSegment>> CheckRegionAsync(
-        DubSegment first, DubSegment last, string wav, string workDirectory, CancellationToken cancellationToken)
+        DubSegment first, DubSegment last, string wav, string workDirectory, DubDirection direction, CancellationToken cancellationToken)
     {
         var offset = Math.Max(0, first.StartMilliseconds - 16000);
         var duration = last.EndMilliseconds - offset + 8000;
         var prefix = Path.Combine(workDirectory, $"transcription-repeat-check-{first.Id}");
         await processes.RunAsync(tools.Whisper,
         [
-            "-m", tools.WhisperModel, "-f", wav, "-l", settings.Whisper.Language,
+            "-m", tools.WhisperModel, "-f", wav, "-l", direction.SourceCode,
             "-ot", offset.ToString(CultureInfo.InvariantCulture), "-d", duration.ToString(CultureInfo.InvariantCulture),
             "-t", settings.Whisper.Threads.ToString(CultureInfo.InvariantCulture), "-mc", "0", "-nf",
             "-ml", settings.Whisper.MaxSegmentCharacters.ToString(CultureInfo.InvariantCulture), "-sow", "-osrt", "-of", prefix

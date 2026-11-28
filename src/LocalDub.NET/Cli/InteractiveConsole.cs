@@ -34,6 +34,9 @@ public sealed class InteractiveConsole(
         }
         input = input.Trim().Trim('"');
 
+        var direction = arguments.Has("direction") || nonInteractive
+            ? DubDirection.Parse(arguments.Get("direction"))
+            : AskDirection();
         var productionMode = arguments.Has("production")
             ? arguments.GetProductionMode()
             : nonInteractive ? ProductionMode.CompleteVideo : AskProductionMode();
@@ -43,14 +46,14 @@ public sealed class InteractiveConsole(
         var voice = arguments.Get("voice");
         if (string.IsNullOrWhiteSpace(voice) && !nonInteractive)
         {
-            voice = await AskVoiceAsync(cancellationToken);
+            voice = await AskVoiceAsync(direction, cancellationToken);
         }
 
         var reference = arguments.Get("reference");
         var voiceVariant = arguments.Get("voice-variant") ?? "neutral";
         if (!nonInteractive)
         {
-            reference ??= await AskReferenceVoiceAsync(voice ?? "michael-us", cancellationToken);
+            reference ??= await AskReferenceVoiceAsync(voice!, direction, cancellationToken);
             Console.WriteLine("Variante vocale : 1=neutral, 2=stable, 3=expressive");
             voiceVariant = Ask("Choix", "1") switch
             {
@@ -84,7 +87,7 @@ public sealed class InteractiveConsole(
         }
 
         var overwrite = arguments.Has("overwrite");
-        var outputPath = GetPrimaryOutputPath(input, productionMode);
+        var outputPath = GetPrimaryOutputPath(input, productionMode, direction);
         if (!nonInteractive && File.Exists(outputPath))
         {
             Console.WriteLine();
@@ -101,7 +104,8 @@ public sealed class InteractiveConsole(
             InputPath = input,
             AudioMode = mode,
             ProductionMode = productionMode,
-            VoiceProfileId = voice ?? "michael-us",
+            Direction = direction,
+            VoiceProfileId = voice,
             VoiceReferencePath = string.IsNullOrWhiteSpace(reference) ? null : reference,
             VoiceVariant = voiceVariant,
             OllamaModel = ollamaModel,
@@ -116,8 +120,9 @@ public sealed class InteractiveConsole(
         {
             Console.WriteLine();
             Console.WriteLine($"Source     : {Path.GetFullPath(options.InputPath)} (lecture seule)");
+            Console.WriteLine($"Sens       : {DescribeDirection(options.Direction)}");
             Console.WriteLine($"Production : {DescribeProductionMode(options.ProductionMode)}");
-            Console.WriteLine($"Sortie     : {GetPrimaryOutputPath(options.InputPath, options.ProductionMode)}");
+            Console.WriteLine($"Sortie     : {GetPrimaryOutputPath(options.InputPath, options.ProductionMode, options.Direction)}");
             Console.WriteLine($"Mode audio : {options.AudioMode}");
             Console.WriteLine($"Voix       : {options.VoiceProfileId}");
             Console.WriteLine($"Référence  : {options.VoiceReferencePath ?? "référence du profil"}");
@@ -134,6 +139,22 @@ public sealed class InteractiveConsole(
         return options;
     }
 
+    private static DubDirection AskDirection()
+    {
+        Console.WriteLine("Sens du doublage");
+        Console.WriteLine($"  1. {DescribeDirection(DubDirection.FrenchToEnglish)}");
+        Console.WriteLine($"  2. {DescribeDirection(DubDirection.EnglishToFrench)}");
+        return Ask("Choix", "1") switch
+        {
+            "1" => DubDirection.FrenchToEnglish,
+            "2" => DubDirection.EnglishToFrench,
+            _ => throw new ArgumentException("Sens de doublage invalide.")
+        };
+    }
+
+    private static string DescribeDirection(DubDirection direction) =>
+        direction == DubDirection.FrenchToEnglish ? "Français → anglais US" : "Anglais → français";
+
     private static ProductionMode AskProductionMode()
     {
         Console.WriteLine();
@@ -148,9 +169,9 @@ public sealed class InteractiveConsole(
         };
     }
 
-    private static string GetPrimaryOutputPath(string input, ProductionMode productionMode)
+    private static string GetPrimaryOutputPath(string input, ProductionMode productionMode, DubDirection direction)
     {
-        var video = OutputPathPolicy.GetEnglishVideoPath(input);
+        var video = OutputPathPolicy.GetDubbedVideoPath(input, direction);
         return productionMode == ProductionMode.CompleteVideo
             ? video
             : Path.ChangeExtension(video, ".wav");
@@ -163,8 +184,8 @@ public sealed class InteractiveConsole(
     {
         Console.WriteLine();
         Console.WriteLine("Traitement de la bande-son :");
-        Console.WriteLine("  1. Séparer la voix française et conserver la musique (recommandé)");
-        Console.WriteLine("  2. Atténuer le son original pendant la voix anglaise");
+        Console.WriteLine("  1. Séparer la voix originale et conserver la musique (recommandé)");
+        Console.WriteLine("  2. Atténuer le son original pendant la voix doublée");
         Console.WriteLine("  3. Créer une voix anglaise seule pour un mixage externe");
         return Ask("Choix", "1") switch
         {
@@ -175,9 +196,13 @@ public sealed class InteractiveConsole(
         };
     }
 
-    private async Task<string> AskVoiceAsync(CancellationToken cancellationToken)
+    private async Task<string> AskVoiceAsync(DubDirection direction, CancellationToken cancellationToken)
     {
-        var profiles = await voices.GetProfilesAsync(cancellationToken);
+        var profiles = await voices.GetDubProfilesAsync(direction, cancellationToken);
+        if (profiles.Count == 0)
+        {
+            throw new InvalidOperationException($"No voice profiles are available for {direction.TargetName}.");
+        }
         Console.WriteLine();
         Console.WriteLine("Profils vocaux :");
         for (var index = 0; index < profiles.Count; index++)
@@ -192,9 +217,15 @@ public sealed class InteractiveConsole(
         return profiles[selected - 1].Id;
     }
 
-    private async Task<string> AskReferenceVoiceAsync(string voiceProfileId, CancellationToken cancellationToken)
+    private async Task<string> AskReferenceVoiceAsync(string voiceProfileId, DubDirection direction, CancellationToken cancellationToken)
     {
-        var profile = await voices.GetRequiredAsync(voiceProfileId, cancellationToken);
+        var profiles = await voices.GetDubProfilesAsync(direction, cancellationToken);
+        var profile = profiles.FirstOrDefault(candidate => candidate.Id.Equals(voiceProfileId, StringComparison.OrdinalIgnoreCase))
+            ?? throw new ArgumentException($"Voice profile '{voiceProfileId}' is unavailable for {direction.TargetName}.");
+        if (profile.Engine == "chatterbox-multilingual-v3" && string.IsNullOrWhiteSpace(profile.ReferenceAudio))
+        {
+            return Ask("Chemin du WAV de référence pour la voix française");
+        }
         var files = voices.GetReferenceAudioFiles();
 
         Console.WriteLine();
@@ -314,7 +345,7 @@ public sealed class InteractiveConsole(
 
         Console.WriteLine("╔══════════════════════════════════════════════════════════╗");
         Console.WriteLine("║                    LocalDub.NET                         ║");
-        Console.WriteLine("║       Doublage local français → anglais US             ║");
+        Console.WriteLine("║       Doublage local français ↔ anglais US             ║");
         Console.WriteLine("╚══════════════════════════════════════════════════════════╝");
         Console.WriteLine();
         Console.WriteLine("Indiquez votre vidéo puis validez les choix proposés.");

@@ -2,7 +2,7 @@
 
 [Français](README.md) | **English**
 
-LocalDub.NET translates and dubs French videos into US English locally. It always keeps the source video unchanged: generated files use the `-EN` suffix.
+LocalDub.NET dubs videos locally from French to US English and from English to French. It keeps the source video unchanged and adds `-EN` or `-FR` to the output filename.
 
 This guide covers the main dubbing application. To manage personal voice profiles, see the [voice manager guide](../LocalDub.Voices/README.md).
 
@@ -46,6 +46,18 @@ It displays a summary before running. Reply `o` to confirm, or anything else to 
 
 Video and WAV paths can be absolute (for example `D:\Videos\presentation.mp4`) or relative to the folder where you run the command (for example `videos\presentation.mp4`). Quote paths containing spaces on the command line.
 
+## Choose the dubbing direction
+
+Select **English → French** in the menu or add `--direction en-fr`. French → US English (`fr-en`) is the default.
+
+French audio requires Chatterbox Multilingual V3. The standard setup installs the English Turbo engine. For the multilingual service, VideoDub expects the Python environment at `.localdub/python/multilingual` and the model at `.localdub/models/chatterbox-multilingual`. Select an installed French voice, or choose **French voice with a reference WAV** and provide a local French sample.
+
+```powershell
+dotnet run --project src/LocalDub.NET -- dub --input "source.mp4" --direction en-fr --production wav --audio-mode external-mix --voice french-reference --reference "voice-fr.wav" --yes
+```
+
+French outputs use `-FR` in place of the `-EN` suffix shown in the examples. Custom glossaries can define `englishToFrenchTerms` for English → French. The `preserve` list applies in either direction.
+
 ## Choose the output
 
 ### Full production — translated video
@@ -58,15 +70,15 @@ Creates the synchronized English WAV, subtitles, and manifest, but does not rebu
 
 ## Choose soundtrack treatment
 
-### Separate the French voice and keep the music
+### Separate the source voice and keep the music
 
 Recommended for speech over background music. LocalDub attempts to remove the French voice while preserving accompaniment, then adds the English voice. On musical content, singing, vocoders, or voice-like sounds can be separated incorrectly, so review the output before publishing.
 
-### Lower the original soundtrack during English speech
+### Lower the original soundtrack during dubbed speech
 
 The original audio remains, but its level drops while the English voice speaks. This is often safer for musical demonstrations, at the cost of possible residual French voice.
 
-### English voice only for external mixing
+### Dubbed voice only for external mixing
 
 The generated video contains only the English voice. Use `-EN.wav` in your editor to create the final mix.
 

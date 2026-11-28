@@ -7,6 +7,6 @@ public enum AudioMode
     Separate,
     /// <summary>Automatically ducks (attenuates) the original track while the dub plays.</summary>
     Duck,
-    /// <summary>Produces a new video with only the English voice; the original mix is kept separately.</summary>
+    /// <summary>Produces a new video with only the dubbed voice. The original mix is kept separately.</summary>
     ExternalMix
 }

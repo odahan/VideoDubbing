@@ -25,6 +25,25 @@ public sealed class CliParserTests
         Assert.True(result.Has("yes"));
     }
 
+    [Theory]
+    [InlineData(null, "fr", "en-US")]
+    [InlineData("fr-en", "fr", "en-US")]
+    [InlineData("EN-FR", "en", "fr")]
+    public void ResolvesDubbingDirection(string? value, string source, string target)
+    {
+        var arguments = CliParser.Parse(value is null ? ["dub"] : ["dub", "--direction", value]);
+        var direction = DubDirection.Parse(arguments.Get("direction"));
+
+        Assert.Equal(source, direction.SourceCode);
+        Assert.Equal(target, direction.TargetLocale);
+    }
+
+    [Fact]
+    public void RejectsAnUnsupportedDubbingDirection()
+    {
+        Assert.Throws<ArgumentException>(() => DubDirection.Parse("en-en"));
+    }
+
     [Fact]
     public void ParsesPreservedTermsOption()
     {

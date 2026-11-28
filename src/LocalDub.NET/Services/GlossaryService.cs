@@ -20,7 +20,8 @@ public sealed class GlossaryService(AppSettings settings, PathResolver paths)
     public async Task<Glossary?> LoadAsync(
         string? name,
         IReadOnlyList<string>? additionalPreservedTerms,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DubDirection? direction = null)
     {
         Glossary? glossary = null;
         if (string.IsNullOrWhiteSpace(name))
@@ -54,7 +55,8 @@ public sealed class GlossaryService(AppSettings settings, PathResolver paths)
         return new Glossary
         {
             Name = glossary?.Name ?? "Termes personnalisés",
-            Terms = glossary?.Terms ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
+            Terms = (direction == DubDirection.EnglishToFrench ? glossary?.EnglishToFrenchTerms : glossary?.Terms)
+                ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase),
             Preserve = preserved
         };
     }

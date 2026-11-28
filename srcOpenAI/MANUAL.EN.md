@@ -1,6 +1,6 @@
 # LocalDub OpenAI user manual
 
-**Version 10.0.0** · [Français](MANUAL.FR.md) · [Edition README](README.md)
+**Version 10.1.0** · [Français](MANUAL.FR.md) · [Edition README](README.md)
 
 ## Installation
 
@@ -38,13 +38,17 @@ and timing constraints. The media and voice reference WAVs stay on the machine.
 
 ## Dub a video
 
+Select **English → French** under **Dubbing direction** or pass `--direction en-fr`. The default is French → US English. French files use `-FR-OpenAI`. French voice profiles require the shared Chatterbox Multilingual V3 installation and a local reference WAV. If no French profile is installed, choose **French voice with a reference WAV** or pass `--voice french-reference --reference "voice-fr.wav"`.
+
+When importing an English transcript, supply a LocalDub export manifest containing `"language": { "source": "en" }`. Legacy segment files without a source language are accepted for French source audio.
+
 1. Choose **Dub a video** and enter the source video path. The path may be quoted.
 2. Choose **Complete video, WAV and subtitles** or **Dubbed WAV and subtitles**.
 3. Choose an audio mode by number. The selection also determines which audio track Whisper uses when a transcription is needed.
 4. Enter the base narration speed for this video. Press Enter for `1.00`, or enter `1.10` for footage already sped up by 10%. Both decimal dots and decimal commas are accepted.
 5. Select the voice, reference and tuning variant. **Neutral** uses the profile’s own tuning. **Stable** and **Expressive** select presets.
 6. Select a glossary from the numbered list, **No glossary**, or enter a custom JSON path. Enter any additional spellings to preserve, separated by commas, such as `VST, BBCUT, LIVECUT`.
-7. Leave **Existing LocalDub JSON for comparison** blank for a fresh transcription. See the comparison procedure below to reuse a French transcript.
+7. Leave **Existing LocalDub JSON for comparison** blank for a fresh transcription. See the comparison procedure below to reuse a source transcript.
 8. Confirm whether to replace earlier OpenAI exports, then confirm the run. Review the paths printed at completion.
 
 | Audio mode | Source for local transcription | Audio in the exported video |
@@ -70,7 +74,7 @@ can use additional speed after rewriting if the unit still exceeds its time budg
 with the unit ID if the configured absolute limit would be exceeded. Time left over after
 speech stays after the unit. Gaps between source units remain on the timeline.
 
-Long English subtitles are split after synthesis. The internal subtitle timings are estimated
+Long translated subtitles are split after synthesis. The internal subtitle timings are estimated
 from text length within the rendered speech window. The subtitle breaks have no effect on the
 voice. The `VST` family keeps its written form in the exports and has a separate pronunciation
 for Chatterbox.

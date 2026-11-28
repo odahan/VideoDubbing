@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace LocalDub.Models;
 
 /// <summary>
-/// A single timed subtitle/dub segment, carrying the source French text, its English translation,
+/// A single timed subtitle/dub segment, carrying the source text, its translation,
 /// and the runtime state produced while fitting the synthesized voice into its time slot.
 /// </summary>
 public sealed class DubSegment

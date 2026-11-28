@@ -1,3 +1,4 @@
+using LocalDub.Models;
 using LocalDub.Utils;
 
 namespace LocalDub.NET.Tests;
@@ -10,6 +11,17 @@ public sealed class OutputPathPolicyTests
         var result = OutputPathPolicy.GetEnglishVideoPath(Path.Combine("C:\\videos", "demo.final.mp4"));
 
         Assert.Equal(Path.Combine("C:\\videos", "demo.final-EN.mp4"), result);
+    }
+
+    [Theory]
+    [InlineData("", "demo.final-FR.mp4")]
+    [InlineData("-OpenAI", "demo.final-FR-OpenAI.mp4")]
+    public void AddsFrenchSuffixAndKeepsEditionSuffix(string editionSuffix, string expected)
+    {
+        var input = Path.Combine("C:\\videos", "demo.final.mp4");
+        var result = OutputPathPolicy.GetDubbedVideoPath(input, DubDirection.EnglishToFrench, editionSuffix);
+
+        Assert.Equal(Path.Combine("C:\\videos", expected), result);
     }
 
     [Fact]

@@ -30,6 +30,7 @@ public sealed class AudioTimelineBuilder(
         double videoDurationSeconds,
         string workDirectory,
         string outputWav,
+        DubDirection direction,
         CancellationToken cancellationToken,
         Glossary? glossary = null)
     {
@@ -50,7 +51,7 @@ public sealed class AudioTimelineBuilder(
             var start = segment.StartMilliseconds / 1000d;
             var available = SegmentTiming.GetAvailableSeconds(segments, index, videoDurationSeconds);
 
-            await SynthesizeToFitAsync(segment, voice, ollamaModel, rawPath, available, glossary, cancellationToken);
+            await SynthesizeToFitAsync(segment, voice, ollamaModel, rawPath, available, glossary, direction, cancellationToken);
             var firstDelay = index == 0 ? start : 0;
             var clipDuration = index == 0 ? nextStart : Math.Max(0.01, nextStart - start);
             await RenderSlotAsync(rawPath, slotPath, segment.AppliedSpeedRatio, firstDelay, clipDuration, cancellationToken);
@@ -77,6 +78,7 @@ public sealed class AudioTimelineBuilder(
         string rawPath,
         double availableSeconds,
         Glossary? glossary,
+        DubDirection direction,
         CancellationToken cancellationToken)
     {
         var bestText = segment.Translation;
@@ -97,7 +99,7 @@ public sealed class AudioTimelineBuilder(
                 var targetSeconds = availableSeconds * settings.Tts.MaxSpeedRatio;
                 var shortened = await translator.ShortenAsync(
                     bestText, bestDuration, attempt == 0 ? targetSeconds : targetSeconds * 0.85,
-                    ollamaModel, cancellationToken, glossary);
+                    ollamaModel, cancellationToken, glossary, direction);
                 if (shortened is not null)
                 {
                     await TryCandidateAsync(shortened);

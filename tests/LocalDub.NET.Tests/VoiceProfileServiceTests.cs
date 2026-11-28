@@ -36,6 +36,38 @@ public sealed class VoiceProfileServiceTests
         Assert.Equal(1.0, adjusted.TopP);
     }
 
+    [Fact]
+    public async Task FrenchDubRequiresCompatibleVoiceAndReference()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var settings = new AppSettings();
+            var catalog = Path.Combine(directory.FullName, settings.Paths.VoicesFile);
+            Directory.CreateDirectory(Path.GetDirectoryName(catalog)!);
+            await File.WriteAllTextAsync(catalog, """{"profiles":[{"id":"michael-us","engine":"chatterbox-turbo"}]}""");
+            var voiceService = new VoiceProfileService(settings, new PathResolver(directory.FullName));
+            var direction = DubDirection.EnglishToFrench;
+
+            var option = Assert.Single(await voiceService.GetDubProfilesAsync(direction, CancellationToken.None));
+            Assert.Equal("french-reference", option.Id);
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                voiceService.ResolveDubVoiceAsync(direction, "michael-us", null, "neutral", CancellationToken.None));
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                voiceService.ResolveDubVoiceAsync(direction, null, null, "neutral", CancellationToken.None));
+
+            var wav = Path.Combine(directory.FullName, "reference.wav");
+            await File.WriteAllBytesAsync(wav, []);
+            var voice = await voiceService.ResolveDubVoiceAsync(direction, null, wav, "neutral", CancellationToken.None);
+            Assert.Equal("fr", voice.Language);
+            Assert.Equal(wav, voice.ReferenceAudio);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private static VoiceProfile CreateBaseProfile() => new()
     {
         Id = "test-voice",

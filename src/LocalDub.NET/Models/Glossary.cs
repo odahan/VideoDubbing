@@ -11,6 +11,9 @@ public sealed class Glossary
     [JsonPropertyName("terms")]
     public Dictionary<string, string> Terms { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
+    [JsonPropertyName("englishToFrenchTerms")]
+    public Dictionary<string, string> EnglishToFrenchTerms { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+
     [JsonPropertyName("preserve")]
     public List<string> Preserve { get; init; } = [];
 }

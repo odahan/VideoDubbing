@@ -1,6 +1,6 @@
 # Manuel utilisateur de LocalDub OpenAI
 
-**Version 10.0.0** · [English](MANUAL.EN.md) · [README de l’édition](README.FR.md)
+**Version 10.1.0** · [English](MANUAL.EN.md) · [README de l’édition](README.FR.md)
 
 ## Installation
 
@@ -42,13 +42,17 @@ de référence restent sur la machine.
 
 ## Doubler une vidéo
 
+Dans **Dubbing direction**, choisissez **English → French** ou passez `--direction en-fr`. Le sens par défaut est français → anglais US. Les exports en français portent le suffixe `-FR-OpenAI`. Les voix françaises nécessitent l’installation partagée de Chatterbox Multilingual V3 et un WAV de référence local. Sans profil français installé, choisissez **French voice with a reference WAV** ou passez `--voice french-reference --reference "voix-fr.wav"`.
+
+Pour importer une transcription anglaise, fournissez un manifeste exporté par LocalDub qui indique `"language": { "source": "en" }`. Les anciens fichiers de segments sans langue source restent acceptés pour les vidéos françaises.
+
 1. Choisissez **Dub a video** et saisissez le chemin de la vidéo source. Vous pouvez entourer le chemin de guillemets.
 2. Choisissez **Complete video, WAV and subtitles** pour une vidéo complète ou **Dubbed WAV and subtitles** pour la piste de voix et les sous-titres.
 3. Choisissez le mode audio par numéro. Il détermine aussi la piste que Whisper utilise lorsqu’une transcription est nécessaire.
 4. Réglez la vitesse de base pour cette vidéo. Appuyez sur Entrée pour `1,00`, ou saisissez `1,10` si la vidéo a déjà été accélérée de 10 %. Le menu accepte la virgule et le point décimaux.
 5. Sélectionnez le profil de voix, la référence et la variante. **Neutral** reprend les réglages du profil. **Stable** et **Expressive** appliquent des réglages prédéfinis.
 6. Sélectionnez un glossaire par numéro, **No glossary**, ou indiquez un autre fichier JSON. Saisissez les graphies supplémentaires à conserver, séparées par des virgules, par exemple `VST, BBCUT, LIVECUT`.
-7. Laissez **Existing LocalDub JSON for comparison** vide pour repartir de l’audio. Pour réutiliser une transcription française, suivez la procédure de comparaison ci-dessous.
+7. Laissez **Existing LocalDub JSON for comparison** vide pour repartir de l’audio. Pour réutiliser une transcription source, suivez la procédure de comparaison ci-dessous.
 8. Confirmez le remplacement éventuel des anciens exports OpenAI, puis le lancement. Les chemins s’affichent à la fin.
 
 | Mode audio | Source de la transcription locale | Son de la vidéo exportée |
@@ -75,7 +79,7 @@ reformulation, le pipeline peut accélérer davantage si la phrase dépasse touj
 Il s’arrête avec l’identifiant de la phrase si le plafond absolu configuré serait dépassé.
 Le blanc éventuel se trouve après la phrase. Les pauses entre les unités restent sur la timeline.
 
-Les sous-titres anglais longs sont découpés après la synthèse. Leurs repères intermédiaires
+Les sous-titres traduits longs sont découpés après la synthèse. Leurs repères intermédiaires
 sont estimés selon la quantité de texte dans la fenêtre parlée. Le découpage des sous-titres
 n’ajoute aucune pause à la voix. Les graphies `VST`, `VSTs` et `VST3` sont conservées dans
 les exports et reçoivent une prononciation distincte dans Chatterbox.

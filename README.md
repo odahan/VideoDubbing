@@ -2,7 +2,7 @@
 
 [Français](https://github.com/odahan/VideoDubbing/blob/main/README.FR.MD) | **English**
 
-## LocalDub OpenAI 10.0.0
+## LocalDub OpenAI 10.1.0
 
 The OpenAI edition translates and shortens complete narration units with a connected ChatGPT account. It uses the same local audio installation for transcription, voice synthesis, and mixing.
 
@@ -13,13 +13,15 @@ The OpenAI edition translates and shortens complete narration units with a conne
 
 ## LocalDub.NET with Ollama
 
-LocalDub.NET is a fully local French-to-US-English video dubbing pipeline for single-speaker videos. Orchestration is written in C#/.NET; FFmpeg, whisper.cpp, Ollama, and Chatterbox run on your computer. No video data is sent to a cloud service.
+LocalDub.NET is a fully local French ↔ English video dubbing pipeline for single-speaker videos. Orchestration is written in C#/.NET; FFmpeg, whisper.cpp, Ollama, and Chatterbox run on your computer. No video data is sent to a cloud service.
 
 The source video is never changed. For `demo.mp4`, LocalDub creates `demo-EN.mp4` next to it, together with:
 
 - `demo-EN.wav`: the complete English voice track, aligned from `00:00:00`, 48 kHz/24-bit PCM;
 - `demo-EN.srt`: English subtitles;
 - `demo-EN.json`: segments, translations, timings, and processing settings.
+
+Examples below use the default French → US English direction.
 
 ## User guides
 
@@ -30,13 +32,19 @@ Choose your language:
 
 The separate voice-profile tool also has its own documentation: [LocalDub.Voices](https://github.com/odahan/VideoDubbing/blob/main/src/LocalDub.Voices/README.md).
 
+## Dubbing direction
+
+Both editions default to French → US English. Choose **English → French** in the menu or pass `--direction en-fr` on the command line. French exports use `-FR` in the local edition and `-FR-OpenAI` in the OpenAI edition.
+
+French synthesis requires a working Chatterbox Multilingual V3 installation. Select a French voice profile or use `--voice french-reference --reference "voice-fr.wav"` with a local reference. The standard `setup` command provisions Chatterbox Turbo for English. See the edition guides for details.
+
 ## Pipeline
 
 1. Extract a 48 kHz audio master with FFmpeg.
 2. Optionally separate voice and accompaniment with Demucs.
-3. Downmix speech to 16 kHz mono and transcribe French with whisper.cpp.
+3. Downmix speech to 16 kHz mono and transcribe the source language with whisper.cpp.
 4. Translate contextually in batches with OllamaSharp and Microsoft Agent Framework.
-5. Synthesize English segments with Chatterbox-Turbo.
+5. Synthesize the translation with Chatterbox Turbo for English or Chatterbox Multilingual V3 for French.
 6. Rewrite overly long sentences, then apply a normally limited 1.15x speed-up when needed.
 7. Place each sentence at its timestamp and produce a WAV exactly as long as the video.
 8. Create the SRT and a new `-EN` video without re-encoding its image.
@@ -165,7 +173,6 @@ dotnet test LocalDub.NET.slnx --configuration Release -m:1
 ## V1 limitations
 
 - single speaker;
-- French to US English;
 - sentence-level timing without visual lip modification;
 - separation quality depends on the content;
 - automatic setup targets Windows/NVIDIA.

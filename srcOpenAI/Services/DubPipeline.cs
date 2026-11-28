@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace LocalDub.Services;
 
 /// <summary>
-/// Orchestrates the full French-to-English dubbing pipeline: audio extraction, optional vocal
+/// Orchestrates the dubbing pipeline: audio extraction, optional vocal
 /// separation, transcription, translation, speech synthesis, timeline assembly, subtitle
 /// generation and final video/audio mixing. Intermediate artifacts are cached in a per-input
 /// work directory so that interrupted runs can resume without repeating expensive steps.
@@ -50,8 +50,8 @@ public sealed class DubPipeline(
             throw new FileNotFoundException("Source video was not found.", input);
         }
 
-        var outputBase = Path.Combine(Path.GetDirectoryName(input)!, $"{Path.GetFileNameWithoutExtension(input)}-EN-OpenAI");
-        var outputVideo = outputBase + Path.GetExtension(input);
+        var outputVideo = OutputPathPolicy.GetDubbedVideoPath(input, options.Direction, "-OpenAI");
+        var outputBase = Path.Combine(Path.GetDirectoryName(outputVideo)!, Path.GetFileNameWithoutExtension(outputVideo));
         var outputWav = $"{outputBase}.wav";
         var outputSrt = $"{outputBase}.srt";
         var outputManifest = $"{outputBase}.json";
@@ -67,8 +67,8 @@ public sealed class DubPipeline(
             OutputPathPolicy.EnsureWritableOutput(input, output, options.Overwrite);
         }
 
-        var baseVoice = await voices.GetRequiredAsync(options.VoiceProfileId, cancellationToken);
-        var voice = voices.ApplyOverrides(baseVoice, options.VoiceReferencePath, options.VoiceVariant);
+        var voice = await voices.ResolveDubVoiceAsync(
+            options.Direction, options.VoiceProfileId, options.VoiceReferencePath, options.VoiceVariant, cancellationToken);
         var workDirectory = GetWorkDirectory(input, options, voice);
         Directory.CreateDirectory(workDirectory);
         await using var workLock = new FileStream(Path.Combine(workDirectory, "run.lock"),
@@ -106,7 +106,7 @@ public sealed class DubPipeline(
             {
                 logger.LogWarning("Discarded duplicate zero-duration cues: {Count}", cues.Count - normalized.Count);
             }
-            var repaired = await repeatRepair.RepairAsync(normalized, transcriptionSource, workDirectory, cancellationToken);
+            var repaired = await repeatRepair.RepairAsync(normalized, transcriptionSource, workDirectory, options.Direction, cancellationToken);
             var aligned = await initialSpeech.AlignAsync(repaired, transcriptionSource, media.DurationSeconds, cancellationToken);
             SegmentTiming.Validate(aligned, media.DurationSeconds);
             segments = NarrationSegmenter.Group(aligned, words);
@@ -117,16 +117,16 @@ public sealed class DubPipeline(
         SegmentTiming.Validate(segments, media.DurationSeconds);
 
         var glossary = await glossaries.LoadAsync(
-            options.GlossaryName, options.PreservedTerms, cancellationToken);
+            options.GlossaryName, options.PreservedTerms, cancellationToken, options.Direction);
         if (segments.Any(segment => string.IsNullOrWhiteSpace(segment.Translation)))
         {
             await translator.TranslateAsync(segments, glossary, options.Model, media.DurationSeconds, options.BaseSpeedRatio,
-                () => SaveSegmentsAsync(segmentsPath, segments, cancellationToken), cancellationToken);
+                () => SaveSegmentsAsync(segmentsPath, segments, cancellationToken), options.Direction, cancellationToken);
         }
 
         await timelineBuilder.BuildAsync(
             segments, voice, options.TimingModel ?? options.Model, media.DurationSeconds, options.BaseSpeedRatio,
-            workDirectory, outputWav, cancellationToken, glossary);
+            workDirectory, outputWav, options.Direction, cancellationToken, glossary);
         await SaveSegmentsAsync(segmentsPath, segments, cancellationToken);
         var captions = segments.Select((segment, index) => new DubSegment
         {
@@ -165,7 +165,7 @@ public sealed class DubPipeline(
             outputVideo = options.ProductionMode == ProductionMode.CompleteVideo ? outputVideo : null,
             outputWav,
             outputSrt,
-            language = new { source = "fr", target = "en-US" },
+            language = new { source = options.Direction.SourceCode, target = options.Direction.TargetLocale },
             audioMode = options.AudioMode.ToString(),
             productionMode = options.ProductionMode.ToString(),
             voice = new { profile = voice.Id, reference = voice.ReferenceAudio, variant = options.VoiceVariant },
@@ -203,7 +203,7 @@ public sealed class DubPipeline(
         if (options.TranscriptPath is not null)
         {
             await using var stream = File.OpenRead(options.TranscriptPath);
-            imported = await ReadBaselineAsync(stream, cancellationToken);
+            imported = await ReadBaselineAsync(stream, cancellationToken, options.Direction);
             if (!NarrationSegmenter.HasInternalSentenceBoundaries(imported))
             {
                 return (imported, []);
@@ -217,7 +217,7 @@ public sealed class DubPipeline(
             {
                 await audioExtractor.ExtractForTranscriptionAsync(audioSource, asrWav, cancellationToken);
             }
-            var transcription = await transcriber.TranscribeAsync(asrWav, Path.Combine(workDirectory, "transcription-fr"), cancellationToken);
+            var transcription = await transcriber.TranscribeAsync(asrWav, Path.Combine(workDirectory, $"transcription-{options.Direction.SourceCode}"), options.Direction, cancellationToken);
             return (imported ?? transcription.Cues, transcription.Words);
         }
         catch (Exception error) when (imported is not null && error is IOException or ProcessExecutionException)
@@ -236,6 +236,7 @@ public sealed class DubPipeline(
         var pipelineSettings = JsonSerializer.Serialize(new
         {
             version = 2,
+            direction = options.Direction.Id,
             settings.Whisper,
             settings.Separation,
             settings.OpenAI,
@@ -246,7 +247,7 @@ public sealed class DubPipeline(
             settings.Audio,
             voice,
             referenceSignature = GetFileContentSignature(voices.ResolveReference(voice)),
-            options.VoiceProfileId,
+            voiceProfileId = voice.Id,
             options.VoiceReferencePath,
             options.VoiceVariant
         }, JsonOptions);
@@ -301,10 +302,25 @@ public sealed class DubPipeline(
     }
 
     /// <summary>Imports only the source text and timing from an existing LocalDub result.</summary>
-    internal static async Task<IReadOnlyList<DubSegment>> ReadBaselineAsync(Stream stream, CancellationToken cancellationToken)
+    internal static async Task<IReadOnlyList<DubSegment>> ReadBaselineAsync(
+        Stream stream, CancellationToken cancellationToken, DubDirection? direction = null)
     {
         using var document = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
         var payload = document.RootElement;
+        var expectedSource = (direction ?? DubDirection.FrenchToEnglish).SourceCode;
+        var sourceLanguage = payload.ValueKind == JsonValueKind.Object &&
+            payload.TryGetProperty("language", out var language) && language.ValueKind == JsonValueKind.Object &&
+            language.TryGetProperty("source", out var sourceCode) && sourceCode.ValueKind == JsonValueKind.String
+            ? sourceCode.GetString()
+            : null;
+        if (sourceLanguage is null && expectedSource == "en")
+        {
+            throw new InvalidDataException("For English source audio, import a LocalDub manifest with language.source set to en.");
+        }
+        if (sourceLanguage is not null && !sourceLanguage.Equals(expectedSource, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException($"The transcript source language '{sourceLanguage}' does not match '{expectedSource}'.");
+        }
         if (payload.ValueKind == JsonValueKind.Object && payload.TryGetProperty("segments", out var segments))
         {
             payload = segments;
